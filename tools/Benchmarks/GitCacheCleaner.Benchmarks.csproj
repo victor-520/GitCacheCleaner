@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/GitCacheCleaner.Core/GitCacheCleaner.Core.csproj" />
+    <ProjectReference Include="../../src/GitCacheCleaner.Infrastructure/GitCacheCleaner.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

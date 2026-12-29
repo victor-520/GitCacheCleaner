@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GitCacheCleaner.Core/GitCacheCleaner.Core.csproj" />
+    <Project Path="src/GitCacheCleaner.Infrastructure/GitCacheCleaner.Infrastructure.csproj" />
+    <Project Path="src/GitCacheCleaner.App/GitCacheCleaner.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GitCacheCleaner.UnitTests/GitCacheCleaner.UnitTests.csproj" />
+    <Project Path="tests/GitCacheCleaner.IntegrationTests/GitCacheCleaner.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Benchmarks/GitCacheCleaner.Benchmarks.csproj" />
+  </Folder>
+</Solution>
