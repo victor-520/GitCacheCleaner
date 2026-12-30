@@ -65,16 +65,70 @@ internal static class CliTrust
         return null;
     }
 
+    #endregion
+
+
+    #region 存储身份
     /// <summary>
     /// 从保持打开的文件句柄取得卷序列号与文件索引
     /// </summary>
     /// <param name="file">本次探测和执行期间锁定的工具</param>
     /// <returns>无法确认时为空</returns>
-    internal static StorageId? Identity(FileStream file)
+    internal static StorageId? Identity(FileStream file) => Identity(file.SafeFileHandle);
+
+    /// <summary>
+    /// 为已通过边界检查的目录或索引读取实体键，不跟随末级重解析点
+    /// </summary>
+    /// <param name="path">已核实的本地路径</param>
+    /// <returns>无法取得实体键时为空</returns>
+    internal static StorageId? StorageIdentity(string path)
+    {
+        using var handle = CreateFileW(
+            path,
+            0,
+            FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero,
+            FileMode.Open,
+            0x02200000,
+            IntPtr.Zero
+        );
+        return handle.IsInvalid ? null : Identity(handle);
+    }
+
+    /// <summary>
+    /// 以目录兼容模式打开文件系统实体
+    /// </summary>
+    /// <param name="path">实体路径</param>
+    /// <param name="access">请求的访问权限</param>
+    /// <param name="share">共享方式</param>
+    /// <param name="security">默认安全属性</param>
+    /// <param name="mode">仅打开已有实体</param>
+    /// <param name="flags">目录访问与重解析控制</param>
+    /// <param name="template">空模板句柄</param>
+    /// <returns>由调用方释放的句柄</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern SafeFileHandle CreateFileW(
+        string path,
+        uint access,
+        FileShare share,
+        IntPtr security,
+        FileMode mode,
+        uint flags,
+        IntPtr template
+    );
+
+    /// <summary>
+    /// 对文件和目录采用相同的卷序列号与文件索引编码
+    /// </summary>
+    /// <param name="handle">打开的实体</param>
+    /// <returns>无法核实时为空</returns>
+    private static StorageId? Identity(SafeFileHandle handle)
     {
         var info = new uint[13];
         return
-            GetFileInformationByHandle(file.SafeFileHandle, info)
+            GetFileInformationByHandle(handle, info)
+            && info[7] != 0
+            && (info[0] & (uint)FileAttributes.ReparsePoint) == 0
             && (info[11] != 0 || info[12] != 0)
             ? new StorageId(info[7].ToString("X8"), $"{info[11]:X8}{info[12]:X8}")
             : null;
@@ -188,8 +242,38 @@ internal static class CliTrust
     /// </summary>
     /// <param name="file">由调用方保持只读打开至查询结束的本地配置</param>
     /// <returns>是否只含已知的被动配置</returns>
-    internal static bool SafeConfig(FileStream file)
+    internal static bool SafeConfig(FileStream file) => SafeConfig(file, null, null, out _);
+
+    /// <summary>
+    /// 仅身份查询接受与已核实布局一致的工作区、裸库及部分克隆声明
+    /// </summary>
+    /// <param name="file">查询期间保持打开的配置</param>
+    /// <param name="bare">预期裸库状态，空值沿用普通目录查询规则</param>
+    /// <param name="root">允许的子模块工作区</param>
+    /// <param name="partial">是否声明部分克隆或承诺远端</param>
+    /// <returns>所有配置项是否通过审查</returns>
+    internal static bool SafeConfig(FileStream file, bool? bare, string? root, out bool partial) =>
+        SafeConfig(file, bare, root, out partial, out _);
+
+    /// <summary>
+    /// 只接受单一、未转义的 LFS 存储路径，调用工具前仍需核实路径边界
+    /// </summary>
+    /// <param name="file">仓库配置</param>
+    /// <param name="bare">预期裸库状态</param>
+    /// <param name="root">已核实的工作区</param>
+    /// <param name="partial">部分克隆标志</param>
+    /// <param name="storage">本地媒体存储基目录</param>
+    /// <returns>是否符合白名单</returns>
+    internal static bool SafeConfig(
+        FileStream file,
+        bool? bare,
+        string? root,
+        out bool partial,
+        out string? storage
+    )
     {
+        storage = null;
+        partial = false;
         if (file.Length > 65536)
             return false;
         using var reader = new StreamReader(
@@ -212,13 +296,82 @@ internal static class CliTrust
             {
                 var header = Regex.Match(
                     line,
-                    @"^\[(core|remote ""[^""]+""|branch ""[^""]+"")\]$",
+                    @"^\[(core|lfs|extensions|remote ""[^""]+""|branch ""[^""]+""|submodule ""[^""]+"")\]$",
                     options
                 );
                 if (!header.Success)
                     return false;
                 section = header.Groups[1].Value.Split(' ')[0].ToLowerInvariant();
+                if (bare == null && section is "extensions" or "submodule" or "lfs")
+                    return false;
                 continue;
+            }
+            if (bare != null)
+            {
+                if (
+                    section == "lfs"
+                    && storage == null
+                    && Regex.IsMatch(line, @"^storage\s*=\s*[^""#;~%\t]+$", options)
+                )
+                {
+                    storage = line[(line.IndexOf('=') + 1)..].Trim();
+                    if (storage.Length == 0)
+                        return false;
+                    continue;
+                }
+                if (section == "core" && Regex.IsMatch(line, @"^bare\s*=\s*(true|false)$", options))
+                {
+                    if (line.EndsWith("true", StringComparison.OrdinalIgnoreCase) != bare)
+                        return false;
+                    continue;
+                }
+                if (
+                    section == "core"
+                    && Regex.IsMatch(line, @"^repositoryformatversion\s*=\s*1$", options)
+                )
+                    continue;
+                if (
+                    section == "core"
+                    && root != null
+                    && Regex.IsMatch(line, @"^worktree\s*=\s*[^""#;~%]+$", options)
+                )
+                {
+                    var target = line[(line.IndexOf('=') + 1)..].Trim();
+                    if (
+                        (
+                            Path.IsPathRooted(target)
+                            && (
+                                !Path.IsPathFullyQualified(target) || !char.IsAsciiLetter(target[0])
+                            )
+                        )
+                        || Path.GetFullPath(target, Path.GetDirectoryName(file.Name)!) != root
+                    )
+                        return false;
+                    continue;
+                }
+                if (
+                    section == "submodule"
+                    && Regex.IsMatch(line, @"^(active\s*=\s*(true|false)$|url\s*=)", options)
+                )
+                    continue;
+                if (
+                    (
+                        section == "extensions"
+                        && Regex.IsMatch(line, @"^partialclone\s*=\s*\S+$", options)
+                    )
+                    || (
+                        section == "remote"
+                        && Regex.IsMatch(
+                            line,
+                            @"^(promisor\s*=\s*true|partialclonefilter\s*=\s*\S+)$",
+                            options
+                        )
+                    )
+                )
+                {
+                    partial = true;
+                    continue;
+                }
             }
             var pattern = section switch
             {

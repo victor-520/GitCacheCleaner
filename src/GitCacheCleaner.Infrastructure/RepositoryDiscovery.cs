@@ -169,7 +169,7 @@ public sealed class RepositoryDiscovery : IRepositoryDiscovery
     /// </summary>
     /// <param name="input">用户输入或枚举路径</param>
     /// <returns>规范盘符路径，无法接受时为空</returns>
-    private static string? Normalize(string input)
+    internal static string? Normalize(string input)
     {
         if (
             string.IsNullOrEmpty(input)

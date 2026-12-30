@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../../src/GitCacheCleaner.App/ViewModels/MainWindowViewModel.cs;../../src/GitCacheCleaner.App/ViewModels/RepositoryRow.cs;../../src/GitCacheCleaner.App/ViewModels/UiText.cs" Link="ViewModels/%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/GitCacheCleaner.Core/GitCacheCleaner.Core.csproj" />
   </ItemGroup>
 </Project>
