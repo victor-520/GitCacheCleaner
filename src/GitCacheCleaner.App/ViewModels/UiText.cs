@@ -23,6 +23,17 @@ public sealed class UiText(bool english)
             "Pause" => english ? "Pause (_P)" : "暂停 (_P)",
             "Resume" => english ? "Resume (_P)" : "继续 (_P)",
             "Cancel" => english ? "Cancel (Esc)" : "取消 (Esc)",
+            "Json" => english ? "Export JSON (_J)" : "导出 JSON (_J)",
+            "Csv" => english ? "Export CSV (_V)" : "导出 CSV (_V)",
+            "CopyLog" => english ? "Copy redacted log (_L)" : "复制脱敏日志 (_L)",
+            "Destination" => english
+                ? "Export all results with local paths outside repositories and scan roots"
+                : "导出全部结果（含本地路径），请选择仓库和扫描范围外的本地目录",
+            "Saved" => english ? "Saved" : "已保存",
+            "SaveError" => english
+                ? "Export failed. Check the destination and write access."
+                : "导出失败，请检查目录范围和写入权限。",
+            "CopyError" => english ? "Clipboard unavailable" : "剪贴板不可用",
             "Roots" => english ? "Scan roots" : "扫描根",
             "Hint" => english
                 ? "Drop local folders. F5 scans all roots."

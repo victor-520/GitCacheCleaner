@@ -66,6 +66,20 @@
                     Click="Cancel"
                     Content="{Binding Text[Cancel]}"
                     IsEnabled="{Binding CanControl}" />
+                <Button
+                    Click="Export"
+                    Content="{Binding Text[Json]}"
+                    IsEnabled="{Binding CanReport}"
+                    Tag="JSON" />
+                <Button
+                    Click="Export"
+                    Content="{Binding Text[Csv]}"
+                    IsEnabled="{Binding CanReport}"
+                    Tag="CSV" />
+                <Button
+                    Click="CopyLog"
+                    Content="{Binding Text[CopyLog]}"
+                    IsEnabled="{Binding CanReport}" />
             </WrapPanel>
             <WrapPanel Margin="0,10,0,14">
                 <TextBlock

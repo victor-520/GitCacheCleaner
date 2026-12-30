@@ -118,6 +118,7 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         var vm = Create();
         var scan = vm.RefreshAsync();
         Assert.True(vm.Busy);
+        Assert.False(vm.CanReport);
         Assert.Single(vm.Rows);
         Assert.Equal("扫描中", vm.Status);
         vm.TogglePause();
@@ -142,6 +143,7 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         await vm.RefreshAsync();
         Assert.Empty(vm.Rows);
         Assert.Equal("未发现仓库", vm.Status);
+        Assert.Equal("Empty", vm.Report!.Outcome);
         Assert.Contains("未知", vm.Summary);
     }
 
@@ -176,6 +178,7 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         var vm = Create();
         await vm.RefreshAsync();
         Assert.Equal("扫描失败，范围不完整", vm.Status);
+        Assert.Equal("Failed", vm.Report!.Outcome);
         Assert.False(vm.Busy);
     }
 
@@ -195,6 +198,8 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         Assert.False(vm.Busy);
         Assert.Contains("已取消", vm.Status);
         Assert.Contains("部分", vm.Summary);
+        Assert.Equal("Cancelled", vm.Report!.Outcome);
+        Assert.Equal(Completeness.Partial, vm.Report.Totals.Logical.Size.State);
     }
 
     /// <summary>
@@ -212,6 +217,10 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         Assert.Contains("1 KiB", vm.Summary);
         vm.Query = "BETA";
         Assert.Equal("beta1", Assert.Single(vm.Rows).Name);
+        Assert.True(vm.CanReport);
+        Assert.Equal(2, vm.Report!.Rows.Count);
+        Assert.Equal(ByteCount.Known(1024), vm.Report.Totals.Logical.Size);
+        Assert.Contains(vm.Text.Size(vm.Report.Totals.Logical.Size), vm.Summary);
         Assert.Contains("已选  0", vm.Selected);
         vm.Query = "absent";
         vm.ChangeLanguage(true);
@@ -235,6 +244,9 @@ public sealed class MainWindowViewModelTests : IRepositoryScanner
         await first;
         Assert.Equal(new[] { "alpha2", "beta2" }, vm.Rows.Select(row => row.Name));
         Assert.Equal("扫描结束", vm.Status);
+        Assert.All(vm.Report!.Rows, r => Assert.Equal(vm.Report.Id, r.ScanId));
+        vm.Reset();
+        Assert.False(vm.CanReport);
     }
     #endregion
 }

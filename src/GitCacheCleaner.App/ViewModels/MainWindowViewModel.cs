@@ -98,6 +98,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public bool CanEdit => !Busy;
 
     /// <summary>
+    /// 最后结束的一轮，开始刷新或改变范围即失效
+    /// </summary>
+    public ScanReport? Report { get; private set; }
+
+    /// <summary>
+    /// 仅允许导出已停止接收候选的轮次
+    /// </summary>
+    public bool CanReport => Report != null && !Busy;
+
+    /// <summary>
     /// 暂停与恢复共用入口
     /// </summary>
     public string PauseLabel => Text[state == "Paused" ? "Resume" : "Pause"];
@@ -187,6 +197,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         using var source = new CancellationTokenSource();
         active = source;
         var id = Guid.NewGuid();
+        var started = DateTimeOffset.UtcNow;
+        var roots = Roots.ToArray();
+        var excluded = exclusions.ToArray();
         Reset();
         state = "Loading";
         Notify();
@@ -195,8 +208,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             await foreach (
                 var scan in scanner.ScanAsync(
                     id,
-                    Roots.ToArray(),
-                    exclusions,
+                    roots,
+                    excluded,
                     new Progress<ScanProgress>(),
                     source.Token
                 )
@@ -235,7 +248,16 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (active == source)
             {
                 active = null;
-                total = Sum(all);
+                Report = new(
+                    id,
+                    started,
+                    DateTimeOffset.UtcNow,
+                    state,
+                    roots,
+                    excluded,
+                    all.Select(r => r.Scan).ToArray()
+                );
+                total = Report.Totals.Logical.Size;
                 Notify();
             }
         }
@@ -272,6 +294,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public void Reset()
     {
         state = "Idle";
+        Report = null;
         all.Clear();
         total = Sum(all);
         Filter();
@@ -329,14 +352,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     /// <returns>已核实范围的逻辑占用</returns>
     private static ByteCount Sum(IEnumerable<RepositoryRow> rows)
     {
-        var size = StorageTotals.Calculate(rows.SelectMany(r => r.Scan.Measurements)).Logical.Size;
-        return
-            size.State == Completeness.Known
-            && rows.Any(r =>
-                r.Scan.Measurements.Count == 0 || r.Scan.Coverage != Completeness.Known
-            )
-            ? ByteCount.Partial(size.Bytes!.Value, "候选采集不完整")
-            : size;
+        return ScanReport.Summarize(rows.Select(r => r.Scan)).Logical.Size;
     }
 
     /// <summary>

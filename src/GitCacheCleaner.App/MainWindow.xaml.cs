@@ -257,6 +257,50 @@ public partial class MainWindow : Window
     }
     #endregion
 
+    #region 报告与日志
+    /// <summary>
+    /// 选择目录后在后台写入点击时的完整快照
+    /// </summary>
+    private async void Export(object sender, RoutedEventArgs e)
+    {
+        if (model.Report is not { } report)
+            return;
+        var picker = new OpenFolderDialog { Title = model.Text["Destination"] };
+        if (picker.ShowDialog(this) != true)
+            return;
+        var folder = picker.FolderName;
+        bool csv = sender is Button { Tag: "CSV" };
+        try
+        {
+            var name = await Task.Run(() => ReportExport.Save(report, folder, csv));
+            if (IsLoaded)
+                MessageBox.Show(this, $"{model.Text["Saved"]} {name}", model.Title);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (IsLoaded)
+                MessageBox.Show(this, model.Text["SaveError"], model.Title);
+        }
+    }
+
+    /// <summary>
+    /// 仅复制结构化摘要，剪贴板不可用时不展示异常原文
+    /// </summary>
+    private void CopyLog(object sender, RoutedEventArgs e)
+    {
+        if (model.Report is not { } report)
+            return;
+        try
+        {
+            Clipboard.SetText(ReportExport.Log(report));
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            MessageBox.Show(this, model.Text["CopyError"], model.Title);
+        }
+    }
+    #endregion
+
     #region 扫描交互
     /// <summary>
     /// 以当前扫描根重新载入
